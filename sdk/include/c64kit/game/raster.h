@@ -17,6 +17,7 @@
 #endif
 
 typedef void (*raster_frame_fn_t)(void);
+typedef void (*raster_line_fn_t)(uint16_t line);
 
 /** Initialize and start the double-IRQ raster timing system. */
 void raster_init(uint16_t raster_line, raster_frame_fn_t frame_fn);
@@ -38,5 +39,8 @@ uint16_t raster_get_frame_counter(void);
 
 /** Get the last raster line observed in the stable IRQ stage. */
 uint16_t raster_get_last_irq_line(void);
+
+/** Register a callback that receives observed raster line progression. */
+void raster_set_line_callback(raster_line_fn_t line_fn);
 
 #endif /* C64KIT_GAME_RASTER_H */

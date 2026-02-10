@@ -1,0 +1,23 @@
+[system]
+region = "pal"
+
+[memory]
+
+[memory.code]
+start = 0x0820
+end = 0x1FFF
+
+[memory.screen]
+start = 0x0400
+end = 0x07E7
+
+[memory.charset]
+start = 0x2000
+end = 0x27FF
+
+[memory.sprites]
+start = 0x2800
+end = 0x2FFF
+
+[vic]
+bank = 0

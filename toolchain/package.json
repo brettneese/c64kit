@@ -8,7 +8,8 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@iarna/toml": "^2.2.5"
+    "@iarna/toml": "^2.2.5",
+    "pngjs": "^7.0.0"
   },
   "devDependencies": {
     "@types/bun": "^1.1.0",

@@ -8,11 +8,16 @@ project(c64kit-sdk C)
 
 # SDK source files
 set(SDK_SOURCES
+    src/bitmap.c
+    src/charset.c
     src/game_loop.c
     src/input.c
+    src/multiplexer.c
     src/raster.c
     src/sid_freq.c
+    src/sprite.c
     src/stack_guard.c
+    src/text.c
 )
 
 # Build as a static library

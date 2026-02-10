@@ -6,7 +6,8 @@
  *   c64kit init [path]              Create a new project
  *   c64kit build [path]             Build a project
  *   c64kit run [path]               Build and run in VICE
- *   c64kit analyze [path]           Run static analysis
+ *   c64kit analyze [path]           Analyze memory usage
+ *   c64kit asset ...                Convert sprite/charset/bitmap assets
  */
 
 import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from "fs";
@@ -14,9 +15,12 @@ import { join, resolve, dirname } from "path";
 import { spawnSync } from "child_process";
 import {
   parseMemoryConfig,
-  validateMemoryConfig,
-  generateLinkerScript,
+  validateMemoryConfig
 } from "./linker/generator";
+import { convertSpritePng } from "./assets/sprite";
+import { convertCharsetPng } from "./assets/charset";
+import { convertBitmapPng } from "./assets/bitmap";
+import { analyzeMemoryMap, renderAsciiMemoryMap, renderHtmlMemoryMap } from "./analysis/memory";
 
 // Resolve paths relative to the c64kit installation
 const CLI_DIR = dirname(new URL(import.meta.url).pathname);
@@ -158,6 +162,7 @@ function cmdBuild(projectPath: string): string {
 
   // Build output path
   const outputPrg = join(buildDir, "game.prg");
+  const outputMap = join(buildDir, "game.map");
 
   // Compile with mos-c64-clang
   const args = [
@@ -165,6 +170,7 @@ function cmdBuild(projectPath: string): string {
     "-I", SDK_INCLUDE,
     ...sourceFiles,
     ...sdkSources,
+    `-Wl,-Map,${outputMap}`,
     "-o", outputPrg,
   ];
 
@@ -186,6 +192,7 @@ function cmdBuild(projectPath: string): string {
   }
 
   log(`Built: ${outputPrg}`);
+  log(`Map: ${outputMap}`);
   return outputPrg;
 }
 
@@ -211,6 +218,81 @@ function cmdRun(projectPath: string) {
   }
 }
 
+function cmdAnalyze(projectPath: string) {
+  const absPath = resolve(projectPath);
+  const buildDir = join(absPath, "build");
+  const mapPath = join(buildDir, "game.map");
+
+  if (!existsSync(mapPath)) {
+    log("No linker map found, building project first...");
+    cmdBuild(absPath);
+  }
+
+  if (!existsSync(mapPath)) {
+    error(`Map file not found at ${mapPath}`);
+  }
+
+  const report = analyzeMemoryMap(mapPath);
+  const asciiPath = join(buildDir, "memory-report.txt");
+  const htmlPath = join(buildDir, "memory-report.html");
+
+  writeFileSync(asciiPath, renderAsciiMemoryMap(report));
+  writeFileSync(htmlPath, renderHtmlMemoryMap(report));
+
+  log(`Memory used: ${report.usedBytes} bytes (${report.usagePercent.toFixed(2)}%)`);
+  log(`Reports: ${asciiPath}, ${htmlPath}`);
+}
+
+function cmdAsset(args: string[]) {
+  const sub = args[0];
+
+  if (sub === "sprite") {
+    const [input, outputBin, outputHeader, mode] = args.slice(1);
+    if (!input || !outputBin || !outputHeader) {
+      error("Usage: c64kit asset sprite <input.png> <output.bin> <output.h> [hires|multicolor]");
+    }
+    const multicolor = mode === "multicolor";
+    const result = convertSpritePng(input, outputBin, outputHeader, {
+      multicolor,
+      frameWidth: multicolor ? 12 : 24,
+    });
+    log(`Sprite converted: ${result.frameCount} frame(s)`);
+    return;
+  }
+
+  if (sub === "charset") {
+    const [input, outputBin, outputHeader] = args.slice(1);
+    if (!input || !outputBin || !outputHeader) {
+      error("Usage: c64kit asset charset <input.png> <output.bin> <output.h>");
+    }
+    const result = convertCharsetPng(input, outputBin, outputHeader);
+    log(`Charset converted: ${result.charCount} character(s)`);
+    return;
+  }
+
+  if (sub === "bitmap") {
+    const [input, outputBitmap, outputScreen, outputColor, modeRaw, clashMap] = args.slice(1);
+    if (!input || !outputBitmap || !outputScreen || !outputColor || !modeRaw) {
+      error("Usage: c64kit asset bitmap <input.png> <bitmap.bin> <screen.bin> <color.bin> <hires|multicolor> [clash-map.png]");
+    }
+    if (modeRaw !== "hires" && modeRaw !== "multicolor") {
+      error(`Invalid bitmap mode: ${modeRaw}`);
+    }
+
+    const result = convertBitmapPng(input, outputBitmap, outputScreen, outputColor, {
+      mode: modeRaw,
+      clashMapPath: clashMap,
+    });
+    log(`Bitmap converted (${modeRaw}), clashes: ${result.clashes.length}`);
+    if (clashMap) {
+      log(`Clash map: ${clashMap}`);
+    }
+    return;
+  }
+
+  error("Usage: c64kit asset <sprite|charset|bitmap> ...");
+}
+
 // ── MAIN ──────────────────────────────────────────────────────
 
 const args = process.argv.slice(2);
@@ -228,7 +310,10 @@ switch (command) {
     cmdRun(target);
     break;
   case "analyze":
-    log("Static analysis not yet implemented (Phase 3)");
+    cmdAnalyze(target);
+    break;
+  case "asset":
+    cmdAsset(args.slice(1));
     break;
   case undefined:
   case "help":
@@ -241,12 +326,14 @@ Usage:
   c64kit init [path]      Create a new project
   c64kit build [path]     Build a project to .prg
   c64kit run [path]       Build and run in VICE
-  c64kit analyze [path]   Run static analysis
+  c64kit analyze [path]   Analyze linker memory usage
+  c64kit asset ...        Convert sprite/charset/bitmap assets
 
 Examples:
   c64kit init my_game
   c64kit build examples/hello_world
   c64kit run examples/hello_world
+  c64kit analyze examples/hello_world
 `);
     break;
   default:

@@ -18,6 +18,8 @@
 #include "mem/zeropage.h"
 
 /* Graphics */
+#include "gfx/bitmap.h"
+#include "gfx/charset.h"
 #include "gfx/text.h"
 
 /* Game framework */
@@ -25,6 +27,11 @@
 #include "game/loop.h"
 #include "game/raster.h"
 #include "game/stack_guard.h"
+
+/* Sprites */
+#include "sprites/animation.h"
+#include "sprites/multiplexer.h"
+#include "sprites/sprite.h"
 
 /* Math utilities */
 #include "math/fixed.h"
