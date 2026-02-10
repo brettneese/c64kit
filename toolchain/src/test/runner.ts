@@ -60,11 +60,26 @@ function runViceIntegration(repoRoot: string, projectPath: string): TestRunnerRe
   };
 }
 
-function runHardwareVerification(): TestRunnerResult {
+function runHardwareVerification(repoRoot: string, projectPath: string, force = false): TestRunnerResult {
+  const enabled = force || process.env.C64KIT_RUN_HARDWARE_TESTS === "1";
+  if (!enabled) {
+    return {
+      level: "level3",
+      passed: true,
+      summary: "Hardware verification skipped. Set C64KIT_RUN_HARDWARE_TESTS=1 to enable.",
+    };
+  }
+
+  const result = spawnSync("bun", ["run", "toolchain/src/hardware/hardware-test.ts", projectPath], {
+    cwd: repoRoot,
+    encoding: "utf-8",
+    timeout: 60_000,
+  });
+
   return {
     level: "level3",
-    passed: true,
-    summary: "Hardware verification delegated to phase 7 c64bridge integration.",
+    passed: (result.status ?? 1) === 0,
+    summary: result.stdout || result.stderr || "No output",
   };
 }
 
@@ -84,7 +99,7 @@ export function runTestSuite(options: TestRunnerOptions = {}): TestRunnerResult[
   }
 
   if (!level || level === "level3") {
-    results.push(runHardwareVerification());
+    results.push(runHardwareVerification(repoRoot, projectPath, options.hardware === true));
   }
 
   return results;

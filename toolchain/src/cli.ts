@@ -11,7 +11,7 @@
  */
 
 import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from "fs";
-import { join, resolve, dirname } from "path";
+import { join, resolve, dirname, basename } from "path";
 import { spawnSync } from "child_process";
 import {
   parseMemoryConfig,
@@ -219,6 +219,52 @@ function cmdRun(projectPath: string) {
   }
 }
 
+function cmdRunHardware(projectPath: string) {
+  const prgPath = cmdBuild(projectPath);
+  const base = basename(resolve(projectPath));
+  const baselinePath = join(C64KIT_ROOT, "test", "baselines", `${base}.png`);
+
+  log(`Deploying to hardware via c64bridge: ${prgPath}`);
+
+  const args = ["run", "toolchain/src/hardware/hardware-runner.ts", prgPath];
+  if (existsSync(baselinePath)) {
+    args.push(baselinePath);
+  }
+
+  const result = spawnSync("bun", args, {
+    cwd: C64KIT_ROOT,
+    encoding: "utf-8",
+  });
+
+  if (result.stdout) {
+    console.log(result.stdout);
+  }
+  if (result.stderr) {
+    console.error(result.stderr);
+  }
+
+  if (result.status !== 0) {
+    error(`Hardware run failed with code ${result.status}`);
+  }
+}
+
+function parseRunArgs(runArgs: string[]): { path: string; hardware: boolean } {
+  let path = ".";
+  let hardware = false;
+
+  for (const arg of runArgs) {
+    if (arg === "--hardware") {
+      hardware = true;
+    } else if (arg.startsWith("-")) {
+      error(`Unknown run option: ${arg}`);
+    } else {
+      path = arg;
+    }
+  }
+
+  return { path, hardware };
+}
+
 function cmdAnalyze(projectPath: string) {
   const absPath = resolve(projectPath);
   const buildDir = join(absPath, "build");
@@ -308,20 +354,26 @@ function cmdAsset(args: string[]) {
 
 const args = process.argv.slice(2);
 const command = args[0];
-const target = args[1] || ".";
 
 switch (command) {
   case "init":
-    cmdInit(target);
+    cmdInit(args[1] || ".");
     break;
   case "build":
-    cmdBuild(target);
+    cmdBuild(args[1] || ".");
     break;
   case "run":
-    cmdRun(target);
+    {
+      const run = parseRunArgs(args.slice(1));
+      if (run.hardware) {
+        cmdRunHardware(run.path);
+      } else {
+        cmdRun(run.path);
+      }
+    }
     break;
   case "analyze":
-    cmdAnalyze(target);
+    cmdAnalyze(args[1] || ".");
     break;
   case "asset":
     cmdAsset(args.slice(1));
@@ -337,6 +389,7 @@ Usage:
   c64kit init [path]      Create a new project
   c64kit build [path]     Build a project to .prg
   c64kit run [path]       Build and run in VICE
+  c64kit run --hardware [path]  Build and deploy via c64bridge
   c64kit analyze [path]   Analyze linker memory usage
   c64kit asset ...        Convert sprite/charset/bitmap/music assets
 
