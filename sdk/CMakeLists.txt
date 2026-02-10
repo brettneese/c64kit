@@ -12,9 +12,12 @@ set(SDK_SOURCES
     src/charset.c
     src/game_loop.c
     src/input.c
+    src/music_player.c
     src/multiplexer.c
     src/raster.c
+    src/sfx.c
     src/sid_freq.c
+    src/sid_voice.c
     src/sprite.c
     src/stack_guard.c
     src/text.c

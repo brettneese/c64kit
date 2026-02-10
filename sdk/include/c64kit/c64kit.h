@@ -33,6 +33,11 @@
 #include "sprites/multiplexer.h"
 #include "sprites/sprite.h"
 
+/* Audio */
+#include "music/player.h"
+#include "music/sfx.h"
+#include "music/voice.h"
+
 /* Math utilities */
 #include "math/fixed.h"
 #include "math/random.h"

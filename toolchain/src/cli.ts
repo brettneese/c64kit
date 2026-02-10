@@ -7,7 +7,7 @@
  *   c64kit build [path]             Build a project
  *   c64kit run [path]               Build and run in VICE
  *   c64kit analyze [path]           Analyze memory usage
- *   c64kit asset ...                Convert sprite/charset/bitmap assets
+ *   c64kit asset ...                Convert sprite/charset/bitmap/music assets
  */
 
 import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from "fs";
@@ -20,6 +20,7 @@ import {
 import { convertSpritePng } from "./assets/sprite";
 import { convertCharsetPng } from "./assets/charset";
 import { convertBitmapPng } from "./assets/bitmap";
+import { importSidFile } from "./assets/music";
 import { analyzeMemoryMap, renderAsciiMemoryMap, renderHtmlMemoryMap } from "./analysis/memory";
 
 // Resolve paths relative to the c64kit installation
@@ -290,7 +291,17 @@ function cmdAsset(args: string[]) {
     return;
   }
 
-  error("Usage: c64kit asset <sprite|charset|bitmap> ...");
+  if (sub === "music") {
+    const [input, outputBin, outputHeader] = args.slice(1);
+    if (!input || !outputBin || !outputHeader) {
+      error("Usage: c64kit asset music <input.sid> <output.bin> <output.h>");
+    }
+    const result = importSidFile(input, outputBin, outputHeader, { requireRelocatable: true });
+    log(`SID imported: load=$${result.loadAddress.toString(16)}, songs=${result.songCount}`);
+    return;
+  }
+
+  error("Usage: c64kit asset <sprite|charset|bitmap|music> ...");
 }
 
 // ── MAIN ──────────────────────────────────────────────────────
@@ -327,7 +338,7 @@ Usage:
   c64kit build [path]     Build a project to .prg
   c64kit run [path]       Build and run in VICE
   c64kit analyze [path]   Analyze linker memory usage
-  c64kit asset ...        Convert sprite/charset/bitmap assets
+  c64kit asset ...        Convert sprite/charset/bitmap/music assets
 
 Examples:
   c64kit init my_game

@@ -56,6 +56,8 @@ docs/plan/     Implementation plan (8 phases)
 | CIA | `hw/cia.h` | Joystick, keyboard, timers |
 | Colors | `hw/colors.h` | All 16 C64 colors as named enum |
 | Text | `gfx/text.h` | Screen text output, clear, numbers |
+| Sprite | `sprites/sprite.h` | Sprite config, positioning, collision polling |
+| Music | `music/voice.h` | SID voice control, SFX engine, music player wrapper |
 | Memory | `mem/layout.h` | Named addresses, ROM banking |
 | Zero Page | `mem/zeropage.h` | ZP variable allocation |
 | Fixed Point | `math/fixed.h` | 8.8 and 16.16 fixed-point math |
