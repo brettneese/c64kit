@@ -44,7 +44,7 @@ sdk/           C headers + source for the c64kit SDK
 toolchain/     Bun/TypeScript CLI (build, run, test)
 mcp/           MCP server for LLM integration (planned)
 examples/      Working examples
-docs/plan/     Implementation plan (8 phases)
+docs/          Documentation (API reference, cookbook, examples, hardware guide)
 ```
 
 ## SDK Modules
@@ -63,6 +63,12 @@ docs/plan/     Implementation plan (8 phases)
 | Fixed Point | `math/fixed.h` | 8.8 and 16.16 fixed-point math |
 | Random | `math/random.h` | LFSR RNG + SID noise |
 
-## Implementation Plan
+## Documentation
 
-See [docs/plan/](docs/plan/README.md) for the full 8-phase implementation plan.
+See [docs/](docs/) for full documentation:
+- **[c64kit.md](docs/c64kit.md)** - Single-file comprehensive reference (ideal for LLM context)
+- **[Getting Started](docs/getting-started.md)** - Project setup, hello world, build/run
+- **[API Reference](docs/api-reference.md)** - Complete API reference for all modules
+- **[Cookbook](docs/cookbook.md)** - Task-oriented recipes
+- **[Examples](docs/examples.md)** - Annotated walkthrough of all examples
+- **[Hardware Guide](docs/hardware-guide.md)** - C64 hardware constraints and common mistakes

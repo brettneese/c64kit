@@ -19,7 +19,7 @@ export class DocsToolModule implements ToolModule {
           const query = args.query as string;
           const result = ctx.runCommand(
             "rg",
-            ["-n", "--max-count", "12", query, "sdk/include", "docs/plan", "README.md"],
+            ["-n", "--max-count", "12", query, "sdk/include", "docs", "README.md"],
             ctx.repoRoot,
           );
 
