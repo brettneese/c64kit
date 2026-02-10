@@ -141,11 +141,13 @@ static inline void vic_configure(const vic_config_t *cfg) {
     CIA2.pra = (CIA2.pra & 0xFC) | (3 - cfg->bank);
 
     /* Calculate offsets within bank */
-    uint8_t screen_offset = (uint8_t)((cfg->screen_address - bank_base) >> 6);
-    uint8_t charset_offset = (uint8_t)((cfg->charset_address - bank_base) >> 10);
+    /* Screen: bits 4-7 = (address / 1024) << 4 */
+    uint8_t screen_offset = (uint8_t)((cfg->screen_address - bank_base) >> 10);
+    /* Charset: bits 1-3 = (address / 2048) << 1 */
+    uint8_t charset_offset = (uint8_t)((cfg->charset_address - bank_base) >> 11);
 
-    /* $D018: bits 4-7 = screen offset / 0x400, bits 1-3 = charset offset / 0x800 */
-    VIC.addr = (screen_offset & 0xF0) | ((charset_offset << 1) & 0x0E);
+    /* $D018: bits 4-7 = screen offset, bits 1-3 = charset offset */
+    VIC.addr = (uint8_t)((screen_offset << 4) | (charset_offset << 1));
 
     /* Set video mode via $D011 and $D016 */
     switch (cfg->mode) {

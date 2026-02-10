@@ -75,12 +75,12 @@ static void game_init(void) {
     text_clear_screen(32, C64_LIGHT_GRAY);
 
     charset_copy_rom_to_ram((uint16_t)(uintptr_t)g_charset_ram);
-    charset_set_char((uint16_t)(uintptr_t)g_charset_ram, 1, glyph);
+    charset_set_char((uint16_t)(uintptr_t)g_charset_ram, 64, glyph);
     charset_activate((uint16_t)(uintptr_t)g_charset_ram, 0x0400, VIC_BANK_0, false);
 
     text_put_string(2, 1, "PHASE 3 GRAPHICS DEMO", C64_WHITE);
     text_put_string(2, 3, "SPRITES + CHARSET + ANIM", C64_YELLOW);
-    text_put_code(0, 0, 1, C64_LIGHT_GREEN);
+    text_put_code(0, 0, 64, C64_LIGHT_GREEN);
 
     build_ball_frame(g_player_frames[0], 10, false);
     build_ball_frame(g_player_frames[1], 9, true);
