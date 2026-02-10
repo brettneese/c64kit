@@ -1,0 +1,18 @@
+# Hello World - Default memory layout
+# Uses VIC bank 0 with default screen at $0400
+
+[system]
+region = "pal"
+
+[memory]
+
+[memory.code]
+start = 0x0820
+end = 0x3FFF
+
+[memory.screen]
+start = 0x0400
+end = 0x07E7
+
+[vic]
+bank = 0

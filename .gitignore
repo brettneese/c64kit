@@ -1,0 +1,36 @@
+# Build output
+build/
+*.prg
+*.o
+*.a
+*.d
+*.elf
+*.map
+*.lst
+*.sym
+
+# llvm-mos toolchain (downloaded binary, ~160MB)
+tools/llvm-mos/
+
+# Node/Bun
+node_modules/
+toolchain/node_modules/
+mcp/node_modules/
+
+# Bun
+bun.lockb
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Test artifacts
+test/e2e/*.png
+test/e2e/*.prg
+
+# Generated
+*.ld

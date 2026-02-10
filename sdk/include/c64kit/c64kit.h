@@ -1,0 +1,27 @@
+/**
+ * c64kit - Master Include
+ *
+ * Include this single header to get the entire c64kit API.
+ * Alternatively, include individual headers for just what you need.
+ */
+#ifndef C64KIT_H
+#define C64KIT_H
+
+/* Hardware register access */
+#include "hw/colors.h"
+#include "hw/vic.h"
+#include "hw/sid.h"
+#include "hw/cia.h"
+
+/* Memory management */
+#include "mem/layout.h"
+#include "mem/zeropage.h"
+
+/* Graphics */
+#include "gfx/text.h"
+
+/* Math utilities */
+#include "math/fixed.h"
+#include "math/random.h"
+
+#endif /* C64KIT_H */

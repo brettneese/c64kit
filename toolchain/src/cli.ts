@@ -1,0 +1,254 @@
+#!/usr/bin/env bun
+/**
+ * c64kit CLI - Build, run, and test C64 programs
+ *
+ * Usage:
+ *   c64kit init [path]              Create a new project
+ *   c64kit build [path]             Build a project
+ *   c64kit run [path]               Build and run in VICE
+ *   c64kit analyze [path]           Run static analysis
+ */
+
+import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from "fs";
+import { join, resolve, dirname } from "path";
+import { spawnSync } from "child_process";
+import {
+  parseMemoryConfig,
+  validateMemoryConfig,
+  generateLinkerScript,
+} from "./linker/generator";
+
+// Resolve paths relative to the c64kit installation
+const CLI_DIR = dirname(new URL(import.meta.url).pathname);
+const TOOLCHAIN_DIR = resolve(CLI_DIR, "..");
+const C64KIT_ROOT = resolve(TOOLCHAIN_DIR, "..");
+const LLVM_MOS_BIN = join(C64KIT_ROOT, "tools", "llvm-mos", "bin");
+const SDK_INCLUDE = join(C64KIT_ROOT, "sdk", "include");
+const SDK_SRC = join(C64KIT_ROOT, "sdk", "src");
+
+const CLANG = join(LLVM_MOS_BIN, "mos-c64-clang");
+
+function findVice(): string {
+  // Check common locations
+  const candidates = [
+    "/opt/homebrew/bin/x64sc",
+    "/usr/local/bin/x64sc",
+    "/usr/bin/x64sc",
+  ];
+  for (const c of candidates) {
+    if (existsSync(c)) return c;
+  }
+  // Try PATH
+  const which = spawnSync("which", ["x64sc"], { encoding: "utf-8" });
+  if (which.status === 0 && which.stdout.trim()) {
+    return which.stdout.trim();
+  }
+  throw new Error(
+    "VICE (x64sc) not found. Install via: brew install vice"
+  );
+}
+
+function log(msg: string) {
+  console.log(`\x1b[36m[c64kit]\x1b[0m ${msg}`);
+}
+
+function error(msg: string): never {
+  console.error(`\x1b[31m[c64kit] ERROR:\x1b[0m ${msg}`);
+  process.exit(1);
+}
+
+// ── INIT ──────────────────────────────────────────────────────
+
+function cmdInit(projectPath: string) {
+  const absPath = resolve(projectPath);
+  log(`Creating new project at ${absPath}`);
+
+  mkdirSync(join(absPath, "src"), { recursive: true });
+  mkdirSync(join(absPath, "build"), { recursive: true });
+
+  // memory.toml
+  if (!existsSync(join(absPath, "memory.toml"))) {
+    const defaultToml = readFileSync(join(C64KIT_ROOT, "memory.toml"), "utf-8");
+    writeFileSync(join(absPath, "memory.toml"), defaultToml);
+  }
+
+  // src/main.c
+  if (!existsSync(join(absPath, "src", "main.c"))) {
+    writeFileSync(
+      join(absPath, "src", "main.c"),
+      `#include <c64kit/c64kit.h>
+
+int main(void) {
+    /* Clear screen */
+    text_clear_screen(32, C64_LIGHT_BLUE);
+
+    /* Set border and background colors */
+    vic_set_border_color(C64_BLUE);
+    vic_set_bg_color(C64_BLUE);
+
+    /* Print a message */
+    text_put_string(15, 12, "HELLO WORLD", C64_WHITE);
+
+    /* Loop forever */
+    for (;;) {}
+
+    return 0;
+}
+`
+    );
+  }
+
+  log("Project created! Run: c64kit build " + projectPath);
+}
+
+// ── BUILD ─────────────────────────────────────────────────────
+
+function cmdBuild(projectPath: string): string {
+  const absPath = resolve(projectPath);
+
+  if (!existsSync(absPath)) {
+    error(`Project path does not exist: ${absPath}`);
+  }
+
+  // Find source files
+  const srcDir = join(absPath, "src");
+  if (!existsSync(srcDir)) {
+    error(`No src/ directory found in ${absPath}`);
+  }
+
+  const sourceFiles = readdirSync(srcDir)
+    .filter((f) => f.endsWith(".c"))
+    .map((f) => join(srcDir, f));
+
+  if (sourceFiles.length === 0) {
+    error("No .c files found in src/");
+  }
+
+  // Check for llvm-mos
+  if (!existsSync(CLANG)) {
+    error(
+      `llvm-mos not found at ${CLANG}. Run: make setup`
+    );
+  }
+
+  // Parse and validate memory config (if exists)
+  const tomlPath = join(absPath, "memory.toml");
+  if (existsSync(tomlPath)) {
+    try {
+      const config = parseMemoryConfig(tomlPath);
+      const errors = validateMemoryConfig(config);
+      if (errors.length > 0) {
+        error("Memory layout errors:\n  " + errors.join("\n  "));
+      }
+    } catch (e: any) {
+      log(`Warning: Could not parse memory.toml: ${e.message}`);
+    }
+  }
+
+  // Create build directory
+  const buildDir = join(absPath, "build");
+  mkdirSync(buildDir, { recursive: true });
+
+  // Collect SDK source files that need compilation
+  const sdkSources: string[] = [];
+  if (existsSync(SDK_SRC)) {
+    const sdkFiles = readdirSync(SDK_SRC).filter((f) => f.endsWith(".c"));
+    sdkSources.push(...sdkFiles.map((f) => join(SDK_SRC, f)));
+  }
+
+  // Build output path
+  const outputPrg = join(buildDir, "game.prg");
+
+  // Compile with mos-c64-clang
+  const args = [
+    "-Os",
+    "-I", SDK_INCLUDE,
+    ...sourceFiles,
+    ...sdkSources,
+    "-o", outputPrg,
+  ];
+
+  log(`Compiling ${sourceFiles.length} source file(s)...`);
+
+  const result = spawnSync(CLANG, args, {
+    encoding: "utf-8",
+    cwd: absPath,
+  });
+
+  if (result.status !== 0) {
+    console.error(result.stderr || result.stdout);
+    error("Compilation failed");
+  }
+
+  if (result.stderr) {
+    // Show warnings but don't fail
+    console.warn(result.stderr);
+  }
+
+  log(`Built: ${outputPrg}`);
+  return outputPrg;
+}
+
+// ── RUN ───────────────────────────────────────────────────────
+
+function cmdRun(projectPath: string) {
+  const prgPath = cmdBuild(projectPath);
+  const vice = findVice();
+
+  log(`Launching VICE: ${vice}`);
+
+  const result = spawnSync(
+    vice,
+    ["-autostartprgmode", "1", "+confirmonexit", prgPath],
+    {
+      encoding: "utf-8",
+      stdio: "inherit",
+    }
+  );
+
+  if (result.status !== 0 && result.status !== null) {
+    error(`VICE exited with code ${result.status}`);
+  }
+}
+
+// ── MAIN ──────────────────────────────────────────────────────
+
+const args = process.argv.slice(2);
+const command = args[0];
+const target = args[1] || ".";
+
+switch (command) {
+  case "init":
+    cmdInit(target);
+    break;
+  case "build":
+    cmdBuild(target);
+    break;
+  case "run":
+    cmdRun(target);
+    break;
+  case "analyze":
+    log("Static analysis not yet implemented (Phase 3)");
+    break;
+  case undefined:
+  case "help":
+  case "--help":
+  case "-h":
+    console.log(`
+c64kit - LLM-friendly C64 game development toolchain
+
+Usage:
+  c64kit init [path]      Create a new project
+  c64kit build [path]     Build a project to .prg
+  c64kit run [path]       Build and run in VICE
+  c64kit analyze [path]   Run static analysis
+
+Examples:
+  c64kit init my_game
+  c64kit build examples/hello_world
+  c64kit run examples/hello_world
+`);
+    break;
+  default:
+    error(`Unknown command: ${command}. Run 'c64kit help' for usage.`);
+}

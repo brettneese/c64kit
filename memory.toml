@@ -1,0 +1,48 @@
+# c64kit Memory Layout Configuration
+# This file defines where code, data, and assets live in the C64's 64KB address space.
+# The linker script generator reads this to produce link.ld.
+
+[system]
+# PAL (default) or NTSC
+region = "pal"
+
+[memory]
+# BASIC ROM is unmapped by default, giving us $0801-$CFFF for program use.
+
+[memory.code]
+# Program code. Starts after BASIC header (SYS line).
+start = 0x0820
+# End before screen RAM (or wherever screen is placed)
+end = 0x3FFF
+
+[memory.screen]
+# Default screen RAM location (VIC bank 0)
+start = 0x0400
+end = 0x07E7
+# Screen color RAM is always at $D800 (hardware fixed)
+
+[memory.charset]
+# Custom character set (if used). Must be 2KB aligned, within VIC bank.
+# Uncomment and configure if using custom characters.
+# start = 0x2000
+# end = 0x27FF
+
+[memory.sprites]
+# Sprite data. Must be 64-byte aligned, within VIC bank.
+# Each sprite is 63 bytes + 1 padding = 64 bytes.
+start = 0x2800
+end = 0x2FFF
+
+[memory.music]
+# SID music data (if used). Typically loaded at $1000.
+# Uncomment and configure if using music.
+# start = 0x1000
+# end = 0x1FFF
+
+[vic]
+# VIC-II bank (0-3). Each bank is 16KB.
+# Bank 0 = $0000-$3FFF (default)
+# Bank 1 = $4000-$7FFF
+# Bank 2 = $8000-$BFFF
+# Bank 3 = $C000-$FFFF
+bank = 0
