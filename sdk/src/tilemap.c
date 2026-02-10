@@ -45,9 +45,19 @@ void tilemap_render(const tilemap_t *map,
                     uint8_t height,
                     volatile uint8_t *screen_ram,
                     volatile uint8_t *color_ram) {
+    uint16_t map_width;
+    uint16_t map_height;
+
     if (!map || !screen_ram || !map->tiles) {
         return;
     }
+
+    if (map->width == 0 || map->height == 0) {
+        return;
+    }
+
+    map_width = map->width;
+    map_height = map->height;
 
     if (!color_ram) {
         color_ram = COLOR_RAM;
@@ -55,10 +65,10 @@ void tilemap_render(const tilemap_t *map,
 
     for (uint8_t row = 0; row < height; ++row) {
         for (uint8_t col = 0; col < width; ++col) {
-            uint16_t mx = (uint16_t)(map_x + col);
-            uint16_t my = (uint16_t)(map_y + row);
-            uint8_t tile = tilemap_get_tile(map, mx, my);
-            uint8_t color = map->colors ? map->colors[(uint32_t)my * map->width + mx] : 1;
+            uint16_t mx = (uint16_t)((map_x + col) % map_width);
+            uint16_t my = (uint16_t)((map_y + row) % map_height);
+            uint8_t tile = map->tiles[(uint32_t)my * map_width + mx];
+            uint8_t color = map->colors ? map->colors[(uint32_t)my * map_width + mx] : 1;
 
             uint16_t screen_offset = (uint16_t)(screen_y + row) * C64KIT_SCREEN_WIDTH + (uint16_t)(screen_x + col);
             screen_ram[screen_offset] = tile;

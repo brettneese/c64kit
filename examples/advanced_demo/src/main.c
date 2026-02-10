@@ -8,8 +8,9 @@ static uint8_t g_colors[MAP_W * MAP_H];
 static uint8_t g_collision[MAP_W * MAP_H];
 
 static tilemap_t g_map;
-static uint16_t g_camera_x = 0;
+static uint16_t g_camera_column = 0;
 static uint8_t g_reu_present = 0;
+static uint8_t g_scroll_tick = 0;
 
 static void map_build(void) {
     for (uint16_t y = 0; y < MAP_H; ++y) {
@@ -53,25 +54,25 @@ static void game_init(void) {
 }
 
 static void game_update(uint16_t frame_counter) {
-    g_camera_x = (uint16_t)((g_camera_x + 1u) % (MAP_W * 8u));
+    if (++g_scroll_tick >= 3u) {
+        g_scroll_tick = 0;
+        g_camera_column = (uint16_t)((g_camera_column + 1u) % MAP_W);
 
-    scroll_set_position(g_camera_x, 0);
-    scroll_apply();
-
-    tilemap_render(
-        &g_map,
-        (uint16_t)(g_camera_x >> 3),
-        0,
-        0,
-        0,
-        40,
-        25,
-        C64KIT_SCREEN_RAM,
-        COLOR_RAM
-    );
+        tilemap_render(
+            &g_map,
+            g_camera_column,
+            0,
+            0,
+            0,
+            40,
+            24,
+            C64KIT_SCREEN_RAM,
+            COLOR_RAM
+        );
+    }
 
     text_put_string(1, 24, "X:", C64_CYAN);
-    text_put_uint16(3, 24, scroll_get_x(), C64_WHITE);
+    text_put_uint16(3, 24, g_camera_column, C64_WHITE);
     text_put_string(10, 24, "REU:", C64_CYAN);
     text_put_uint8(14, 24, g_reu_present, C64_WHITE);
 
@@ -81,7 +82,7 @@ static void game_update(uint16_t frame_counter) {
 
     if (frame_counter == 24) {
         *(volatile uint8_t *)0xC401 = C64KIT_SCREEN_RAM[0];
-        *(volatile uint8_t *)0xC402 = (uint8_t)(scroll_get_x() & 0xFFu);
+        *(volatile uint8_t *)0xC402 = (uint8_t)(g_camera_column & 0xFFu);
         *(volatile uint8_t *)0xC403 = g_reu_present;
         *(volatile uint8_t *)0xC404 = banking_get_cartridge_bank();
         *(volatile uint8_t *)0xC400 = 0x88;
