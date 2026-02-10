@@ -20,6 +20,12 @@
 /* Graphics */
 #include "gfx/text.h"
 
+/* Game framework */
+#include "game/input.h"
+#include "game/loop.h"
+#include "game/raster.h"
+#include "game/stack_guard.h"
+
 /* Math utilities */
 #include "math/fixed.h"
 #include "math/random.h"

@@ -11,24 +11,27 @@
 #define C64KIT_CIA_H
 
 #include <c64.h>
+#include <stdbool.h>
 #include <stdint.h>
 
 /* ── Joystick port selection ─────────────────────────────────── */
 
 typedef enum {
-    JOY_PORT_1 = 1,
-    JOY_PORT_2 = 2,
+    JOY_PORT1 = 1,
+    JOY_PORT2 = 2,
+    JOY_PORT_1 = JOY_PORT1, /* Backward-compatible aliases */
+    JOY_PORT_2 = JOY_PORT2,
 } joy_port_t;
 
 /* ── Joystick state ──────────────────────────────────────────── */
 
 typedef struct {
-    uint8_t up    : 1;
-    uint8_t down  : 1;
-    uint8_t left  : 1;
-    uint8_t right : 1;
-    uint8_t fire  : 1;
-    uint8_t raw;     /* Raw register value for advanced use */
+    bool up;
+    bool down;
+    bool left;
+    bool right;
+    bool fire;
+    uint8_t raw; /* Raw register value for advanced use */
 } joy_state_t;
 
 /**
@@ -36,12 +39,18 @@ typedef struct {
  * CIA1 port A = joystick port 2, port B = joystick port 1 (yes, they're swapped).
  */
 static inline joy_state_t cia_read_joy(joy_port_t port) {
-    joy_state_t state;
+    joy_state_t state = {0};
     uint8_t val;
 
-    if (port == JOY_PORT_2) {
+    if (port == JOY_PORT2) {
+        CIA1.ddrb = 0xFF; /* Drive joystick matrix lines on port B */
+        CIA1.prb = 0x00;
+        CIA1.ddra = 0x00; /* Read port A = joystick 2 */
         val = CIA1.pra;
     } else {
+        CIA1.ddra = 0xFF; /* Drive joystick matrix lines on port A */
+        CIA1.pra = 0x00;
+        CIA1.ddrb = 0x00; /* Read port B = joystick 1 */
         val = CIA1.prb;
     }
 
