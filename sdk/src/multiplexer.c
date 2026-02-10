@@ -25,9 +25,19 @@ static void multiplexer_apply_pass(uint8_t pass_index) {
         mapped = hw_count;
     }
 
+    /* Debug: write to memory at $C000 */
+    *(volatile uint8_t *)0xC000 = pass_index;
+    *(volatile uint8_t *)0xC001 = mapped;
+    *(volatile uint8_t *)0xC002 = hw_count;
+
     for (uint8_t i = 0; i < mapped; ++i) {
         uint8_t hw = (uint8_t)(g_mux_cfg.first_hardware_sprite + i);
         const virtual_sprite_t *vs = &g_virtual_sprites[(uint8_t)(start + i)];
+
+        /* Debug: save first sprite's Y for debugging */
+        if (i == 0) {
+            *(volatile uint8_t *)0xC010 = vs->y;
+        }
 
         if (hw >= C64KIT_MAX_HARDWARE_SPRITES) {
             break;
@@ -137,14 +147,22 @@ void multiplexer_begin_frame(void) {
         pass_count = C64KIT_MULTIPLEXER_MAX_VIRTUAL;
     }
     g_pass_count = pass_count;
-    g_next_pass = 1;
+    g_next_pass = 1;  /* Start at pass 1, pass 0 applied immediately */
 
+    /* Set up start lines for passes 1+ (pass 0 is applied immediately) */
     for (uint8_t pass = 1; pass < g_pass_count; ++pass) {
-        uint8_t first_index = (uint8_t)(pass * hw_count);
-        uint8_t y = g_virtual_sprites[first_index].y;
-        g_pass_start_line[pass] = (uint16_t)(y > 2 ? (y - 2) : 0);
+        /* Wait until previous pass's last sprite is done */
+        uint8_t prev_last_index = (uint8_t)(pass * hw_count - 1u);
+        if (prev_last_index < g_virtual_count) {
+            uint8_t prev_last_y = g_virtual_sprites[prev_last_index].y;
+            /* Sprite is 21 pixels tall, add margin for safety */
+            g_pass_start_line[pass] = (uint16_t)(prev_last_y + 21u + 3u);
+        } else {
+            g_pass_start_line[pass] = 0;
+        }
     }
 
+    /* Apply pass 0 immediately to avoid race condition */
     multiplexer_apply_pass(0);
 }
 

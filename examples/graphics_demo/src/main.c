@@ -169,7 +169,7 @@ static void game_update(uint16_t frame_counter) {
     text_put_string(2, 22, "FRAME:", C64_CYAN);
     text_put_uint16(9, 22, frame_counter, C64_WHITE);
 
-    if (frame_counter == 32) {
+    if (frame_counter == 12) {
         *(volatile uint8_t *)0xC200 = 0x33;
         *(volatile uint8_t *)0xC201 = VIC.spr_ena;
         *(volatile uint8_t *)0xC202 = C64KIT_SCREEN_RAM[0];
