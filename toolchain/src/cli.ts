@@ -6,8 +6,11 @@
  *   c64kit init [path]              Create a new project
  *   c64kit build [path]             Build a project
  *   c64kit run [path]               Build and run in VICE
+ *   c64kit run --hardware [path]    Build and run via c64bridge hardware
  *   c64kit analyze [path]           Analyze memory usage
- *   c64kit asset ...                Convert sprite/charset/bitmap/music assets
+ *   c64kit asset ...                Convert sprite/charset/bitmap/music/tilemap assets
+ *   c64kit dsl <in> <out>           Compile DSL JSON to C
+ *   c64kit cartridge [path] [type]  Build CRT cartridge output
  */
 
 import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from "fs";
@@ -20,7 +23,11 @@ import {
 import { convertSpritePng } from "./assets/sprite";
 import { convertCharsetPng } from "./assets/charset";
 import { convertBitmapPng } from "./assets/bitmap";
+import { convertTilemapTmx } from "./assets/tilemap";
 import { importSidFile } from "./assets/music";
+import { compileGameDsl } from "./dsl/compiler";
+import { explainCompilerError } from "./errors/explain";
+import { createCartridge } from "./cartridge/crt";
 import { analyzeMemoryMap, renderAsciiMemoryMap, renderHtmlMemoryMap } from "./analysis/memory";
 
 // Resolve paths relative to the c64kit installation
@@ -183,7 +190,15 @@ function cmdBuild(projectPath: string): string {
   });
 
   if (result.status !== 0) {
-    console.error(result.stderr || result.stdout);
+    const stderr = result.stderr || result.stdout || "";
+    console.error(stderr);
+    const hints = explainCompilerError(stderr);
+    if (hints.length > 0) {
+      console.error("\n[c64kit] Suggestions:");
+      for (const hint of hints) {
+        console.error(`  - ${hint}`);
+      }
+    }
     error("Compilation failed");
   }
 
@@ -347,7 +362,47 @@ function cmdAsset(args: string[]) {
     return;
   }
 
-  error("Usage: c64kit asset <sprite|charset|bitmap|music> ...");
+  if (sub === "tilemap") {
+    const [input, outTiles, outColors, outCollision, outHeader] = args.slice(1);
+    if (!input || !outTiles || !outColors || !outCollision || !outHeader) {
+      error("Usage: c64kit asset tilemap <input.tmx> <tiles.bin> <colors.bin> <collision.bin> <output.h>");
+    }
+
+    const result = convertTilemapTmx(input, outTiles, outColors, outCollision, outHeader);
+    log(`Tilemap converted: ${result.width}x${result.height}`);
+    return;
+  }
+
+  error("Usage: c64kit asset <sprite|charset|bitmap|music|tilemap> ...");
+}
+
+function cmdDsl(args: string[]) {
+  const [inputJsonPath, outputCPath] = args;
+  if (!inputJsonPath || !outputCPath) {
+    error("Usage: c64kit dsl <input.json> <output.c>");
+  }
+
+  const json = JSON.parse(readFileSync(inputJsonPath, "utf-8"));
+  const compiled = compileGameDsl(json);
+  if (compiled.errors.length > 0) {
+    error(`DSL validation failed:\n  ${compiled.errors.join("\n  ")}`);
+  }
+
+  writeFileSync(outputCPath, compiled.cSource);
+  log(`DSL compiled to ${outputCPath}`);
+}
+
+function cmdCartridge(args: string[]) {
+  const projectPath = args[0] || ".";
+  const type = (args[1] as "8k" | "16k" | undefined) || "8k";
+  if (type !== "8k" && type !== "16k") {
+    error("Cartridge type must be 8k or 16k");
+  }
+
+  const prgPath = cmdBuild(projectPath);
+  const crtPath = join(resolve(projectPath), "build", "game.crt");
+  createCartridge(prgPath, crtPath, type);
+  log(`Cartridge generated: ${crtPath}`);
 }
 
 // ── MAIN ──────────────────────────────────────────────────────
@@ -378,6 +433,12 @@ switch (command) {
   case "asset":
     cmdAsset(args.slice(1));
     break;
+  case "dsl":
+    cmdDsl(args.slice(1));
+    break;
+  case "cartridge":
+    cmdCartridge(args.slice(1));
+    break;
   case undefined:
   case "help":
   case "--help":
@@ -391,7 +452,9 @@ Usage:
   c64kit run [path]       Build and run in VICE
   c64kit run --hardware [path]  Build and deploy via c64bridge
   c64kit analyze [path]   Analyze linker memory usage
-  c64kit asset ...        Convert sprite/charset/bitmap/music assets
+  c64kit asset ...        Convert sprite/charset/bitmap/music/tilemap assets
+  c64kit dsl <in> <out>   Compile JSON DSL into C source
+  c64kit cartridge [path] [8k|16k]  Build .crt cartridge image
 
 Examples:
   c64kit init my_game

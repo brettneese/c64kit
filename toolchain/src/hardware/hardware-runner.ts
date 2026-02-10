@@ -1,4 +1,4 @@
-import { basename, join, resolve } from "path";
+import { basename, dirname, join, resolve } from "path";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 
 import { compareScreenshots, type ScreenshotCompareResult } from "../test/screenshot";
@@ -87,7 +87,7 @@ export async function runHardwareProgram(options: HardwareRunOptions = {}): Prom
 
   const screenshot = await client.captureScreen("png");
   const outPath = resolve(options.screenshotOutPath ?? join(projectPath, "build", "hardware-screen.png"));
-  mkdirSync(resolve(outPath, ".."), { recursive: true });
+  mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, screenshot);
 
   const baselinePath = resolve(options.baselinePath ?? join("test", "baselines", `${basename(projectPath)}.png`));

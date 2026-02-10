@@ -8,6 +8,7 @@ project(c64kit-sdk C)
 
 # SDK source files
 set(SDK_SOURCES
+    src/banking.c
     src/bitmap.c
     src/charset.c
     src/game_loop.c
@@ -15,11 +16,14 @@ set(SDK_SOURCES
     src/music_player.c
     src/multiplexer.c
     src/raster.c
+    src/reu.c
+    src/scroll.c
     src/sfx.c
     src/sid_freq.c
     src/sid_voice.c
     src/sprite.c
     src/stack_guard.c
+    src/tilemap.c
     src/text.c
 )
 

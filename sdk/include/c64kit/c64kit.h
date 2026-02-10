@@ -14,13 +14,17 @@
 #include "hw/cia.h"
 
 /* Memory management */
+#include "mem/banking.h"
 #include "mem/layout.h"
+#include "mem/reu.h"
 #include "mem/zeropage.h"
 
 /* Graphics */
 #include "gfx/bitmap.h"
 #include "gfx/charset.h"
+#include "gfx/scroll.h"
 #include "gfx/text.h"
+#include "gfx/tilemap.h"
 
 /* Game framework */
 #include "game/input.h"

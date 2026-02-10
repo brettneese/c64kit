@@ -55,6 +55,20 @@ function buildArgs(args: Record<string, unknown>, repoRoot: string): string[] {
     ];
   }
 
+  if (kind === "tilemap") {
+    return [
+      "run",
+      "toolchain/src/cli.ts",
+      "asset",
+      "tilemap",
+      input,
+      resolve(repoRoot, requiredString(args, "outputBin")),
+      resolve(repoRoot, requiredString(args, "outputColor")),
+      resolve(repoRoot, requiredString(args, "outputCollision")),
+      resolve(repoRoot, requiredString(args, "outputHeader")),
+    ];
+  }
+
   return [
     "run",
     "toolchain/src/cli.ts",
@@ -73,12 +87,13 @@ export class AssetToolModule implements ToolModule {
         name: "c64kit_asset",
         description: "Convert assets (sprite, charset, bitmap, music)",
         inputSchema: {
-          kind: z.enum(["sprite", "charset", "bitmap", "music"]),
+          kind: z.enum(["sprite", "charset", "bitmap", "music", "tilemap"]),
           input: z.string(),
           outputBin: z.string(),
           outputHeader: z.string().optional(),
           outputScreen: z.string().optional(),
           outputColor: z.string().optional(),
+          outputCollision: z.string().optional(),
           mode: z.string().optional(),
           clashMap: z.string().optional(),
         },
