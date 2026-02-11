@@ -26,8 +26,9 @@ typedef enum {
 } sid_filter_mode_t;
 
 typedef struct {
-    uint16_t cutoff;
-    uint8_t resonance;
+    uint16_t cutoff;          /**< Linear 0-2047. Encoding for SID's split
+                                   register ($D415/$D416) is handled internally. */
+    uint8_t resonance;        /**< 0-15. */
     sid_filter_mode_t mode;
     bool route_voice1;
     bool route_voice2;

@@ -67,8 +67,16 @@ void sid_filter_apply(const sid_filter_t *filter) {
         return;
     }
 
-    /* Filter frequency is 11-bit (0-2047) */
-    SID.flt_freq = filter->cutoff & 0x07FFu;
+    /* Filter frequency is 11-bit (0-2047).
+     * SID register layout: $D415 = low 3 bits, $D416 = high 8 bits.
+     * We must encode the value into this split format. */
+    {
+        uint16_t fc = filter->cutoff;
+        if (fc > 2047u) fc = 2047u;
+        uint8_t fc_lo = (uint8_t)(fc & 0x07u);
+        uint8_t fc_hi = (uint8_t)((fc >> 3) & 0xFFu);
+        SID.flt_freq = (uint16_t)fc_lo | ((uint16_t)fc_hi << 8);
+    }
 
     if (filter->route_voice1) {
         route |= 0x01u;

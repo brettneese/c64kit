@@ -363,15 +363,60 @@ typedef struct {
 
 ## game/input.h - Input Polling
 
+### Keyboard Defines (KEY_*)
+
+Common key positions as `KEY_<name>_ROW` / `KEY_<name>_MASK` pairs:
+
+| Key | ROW | MASK | Matrix Position |
+|-----|-----|------|-----------------|
+| W | 1 | 0x02 | Row 1, Col 1 |
+| A | 1 | 0x04 | Row 1, Col 2 |
+| S | 1 | 0x20 | Row 1, Col 5 |
+| D | 2 | 0x04 | Row 2, Col 2 |
+| Q | 7 | 0x40 | Row 7, Col 6 |
+| E | 1 | 0x40 | Row 1, Col 6 |
+| Z | 1 | 0x10 | Row 1, Col 4 |
+| X | 2 | 0x80 | Row 2, Col 7 |
+| C | 2 | 0x10 | Row 2, Col 4 |
+| SPACE | 7 | 0x10 | Row 7, Col 4 |
+| RETURN | 0 | 0x02 | Row 0, Col 1 |
+| LSHIFT | 1 | 0x80 | Row 1, Col 7 |
+| RSHIFT | 6 | 0x10 | Row 6, Col 4 |
+| F1 | 0 | 0x10 | Row 0, Col 4 |
+| F3 | 0 | 0x20 | Row 0, Col 5 |
+| F5 | 0 | 0x40 | Row 0, Col 6 |
+| F7 | 0 | 0x08 | Row 0, Col 3 |
+| 0-9 | varies | varies | See header |
+| CRSR_DOWN | 0 | 0x80 | Row 0, Col 7 |
+| CRSR_RIGHT | 0 | 0x04 | Row 0, Col 2 |
+| RUNSTOP | 7 | 0x80 | Row 7, Col 7 |
+
 ### Functions
 
 | Function | Description |
 |----------|-------------|
 | `void input_init(void)` | Initialize input system |
 | `void input_poll(void)` | Poll joystick + keyboard (called automatically by game loop) |
-| `joy_state_t input_get_joy(joy_port_t port)` | Get cached joystick state |
+| `joy_state_t input_get_joy(joy_port_t port)` | Get cached joystick state (see ghosting warning below) |
 | `uint8_t input_get_key_row(uint8_t row)` | Get keyboard matrix row (active high) |
 | `bool input_key_pressed(uint8_t row, uint8_t column_mask)` | Check specific key |
+| `joy_state_t input_get_joy_or_keys(joy_port_t port, ...)` | Ghosting-safe unified keyboard/joystick input (see below) |
+
+### CIA1 Ghosting Warning
+
+CIA1 port A is shared between joystick port 2 and keyboard row selection. If you read both joystick and keyboard in the same frame, pressed keys can ghost through to the joystick reading (e.g. 'W' at row 1 may appear as joy2 "down").
+
+**Solution**: Use `input_get_joy_or_keys()` which checks mapped keys first and only falls back to joystick if no keys are pressed:
+
+```c
+joy_state_t joy = input_get_joy_or_keys(JOY_PORT2,
+    KEY_W_ROW, KEY_W_MASK,         // up
+    KEY_S_ROW, KEY_S_MASK,         // down
+    KEY_A_ROW, KEY_A_MASK,         // left
+    KEY_D_ROW, KEY_D_MASK,         // right
+    KEY_SPACE_ROW, KEY_SPACE_MASK  // fire
+);
+```
 
 ---
 
@@ -572,7 +617,8 @@ typedef struct {
 **sid_filter_t**:
 ```c
 typedef struct {
-    uint16_t cutoff;          // 0-2047 (11-bit)
+    uint16_t cutoff;          // Linear 0-2047. Encoding for SID's split
+                              // register ($D415/$D416) is handled internally.
     uint8_t resonance;        // 0-15
     sid_filter_mode_t mode;
     bool route_voice1;

@@ -24,18 +24,6 @@
 #define CHIP_POINTS      100
 #define CAPACITOR_POINTS 500
 
-/* C64 keyboard matrix positions for WASD + Space */
-#define KEY_W_ROW     1
-#define KEY_W_MASK    0x02
-#define KEY_A_ROW     1
-#define KEY_A_MASK    0x04
-#define KEY_S_ROW     1
-#define KEY_S_MASK    0x20
-#define KEY_D_ROW     2
-#define KEY_D_MASK    0x04
-#define KEY_SPACE_ROW 7
-#define KEY_SPACE_MASK 0x10
-
 /* sprite indices */
 #define SPR_PLAYER  0
 #define SPR_ITEM    1
@@ -177,32 +165,15 @@ static bool sprites_overlap(uint16_t ax, uint8_t ay, uint16_t bx, uint8_t by) {
     return (dx < 18 && dy < 18);
 }
 
-/**
- * Read WASD/space keyboard OR joystick port 2, not both.
- * CIA1 port A is shared between joy2 and keyboard rows, so pressed
- * keys ghost through to the joystick reading (e.g. 'W' at row 1
- * ghosts as joy2 "down", canceling the intended "up").
- * Fix: if any WASD/space key is down, use keyboard exclusively.
- */
+/** Read WASD/space or joystick port 2 via SDK ghosting-safe API. */
 static joy_state_t read_input(void) {
-    bool kb_w  = input_key_pressed(KEY_W_ROW, KEY_W_MASK);
-    bool kb_a  = input_key_pressed(KEY_A_ROW, KEY_A_MASK);
-    bool kb_s  = input_key_pressed(KEY_S_ROW, KEY_S_MASK);
-    bool kb_d  = input_key_pressed(KEY_D_ROW, KEY_D_MASK);
-    bool kb_sp = input_key_pressed(KEY_SPACE_ROW, KEY_SPACE_MASK);
-
-    if (kb_w || kb_a || kb_s || kb_d || kb_sp) {
-        joy_state_t joy = {0};
-        joy.up    = kb_w;
-        joy.left  = kb_a;
-        joy.down  = kb_s;
-        joy.right = kb_d;
-        joy.fire  = kb_sp;
-        joy.raw   = 0xFF;
-        return joy;
-    }
-
-    return input_get_joy(JOY_PORT2);
+    return input_get_joy_or_keys(JOY_PORT2,
+        KEY_W_ROW, KEY_W_MASK,         /* up    */
+        KEY_S_ROW, KEY_S_MASK,         /* down  */
+        KEY_A_ROW, KEY_A_MASK,         /* left  */
+        KEY_D_ROW, KEY_D_MASK,         /* right */
+        KEY_SPACE_ROW, KEY_SPACE_MASK  /* fire  */
+    );
 }
 
 /* ---------- sprite builders ---------- */

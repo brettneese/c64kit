@@ -73,3 +73,31 @@ uint8_t input_get_key_row(uint8_t row) {
 bool input_key_pressed(uint8_t row, uint8_t column_mask) {
     return (input_get_key_row(row) & column_mask) != 0;
 }
+
+joy_state_t input_get_joy_or_keys(
+    joy_port_t port,
+    uint8_t up_row, uint8_t up_mask,
+    uint8_t down_row, uint8_t down_mask,
+    uint8_t left_row, uint8_t left_mask,
+    uint8_t right_row, uint8_t right_mask,
+    uint8_t fire_row, uint8_t fire_mask
+) {
+    bool kb_up    = input_key_pressed(up_row, up_mask);
+    bool kb_down  = input_key_pressed(down_row, down_mask);
+    bool kb_left  = input_key_pressed(left_row, left_mask);
+    bool kb_right = input_key_pressed(right_row, right_mask);
+    bool kb_fire  = input_key_pressed(fire_row, fire_mask);
+
+    if (kb_up || kb_down || kb_left || kb_right || kb_fire) {
+        joy_state_t joy = {0};
+        joy.up    = kb_up;
+        joy.down  = kb_down;
+        joy.left  = kb_left;
+        joy.right = kb_right;
+        joy.fire  = kb_fire;
+        joy.raw   = 0xFF;
+        return joy;
+    }
+
+    return input_get_joy(port);
+}

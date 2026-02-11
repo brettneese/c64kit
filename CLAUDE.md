@@ -39,6 +39,8 @@ bun run toolchain/src/cli.ts run examples/hello_world    # Build + run in VICE
 - Color RAM is always at $D800 regardless of VIC bank
 - Raster IRQ: line 0 is top of screen, line 251 is after visible area (PAL)
 - BASIC ROM at $A000-$BFFF is unmapped to reclaim 8KB
+- CIA1 port A is shared between joystick port 2 and keyboard rows -- combining `input_get_joy()` + `input_key_pressed()` causes ghosting. Use `input_get_joy_or_keys()` for games that accept both
+- SID filter cutoff is 0-2047 (11 bits). The SDK encodes it into the split register layout ($D415/$D416) automatically
 
 ### VICE Emulator
 - Installed at `/opt/homebrew/bin/x64sc` (version 3.10)

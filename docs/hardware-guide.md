@@ -247,6 +247,42 @@ If your game loop exceeds the frame budget, it will skip frames. Use the frame c
 
 ---
 
+## CIA1 Keyboard/Joystick Port Sharing
+
+CIA1 port A ($DC00) is shared between joystick port 2 and the keyboard row select output. When reading the keyboard matrix, port A drives row select lines low. When reading joystick port 2, port A is read as input.
+
+**Problem**: If you read both keyboard and joystick in the same polling cycle (as `input_poll()` does), residual keyboard row drive can ghost through to the joystick reading. For example, pressing 'W' (row 1, col 1) pulls a line low that the joystick port interprets as "down", canceling a simultaneous "up" press.
+
+**Solution**: Use `input_get_joy_or_keys()` which checks mapped keyboard keys first. If any are pressed, it returns keyboard-only state. Otherwise it returns the joystick reading, avoiding the ghosting window entirely.
+
+### C64 Keyboard Matrix Reference
+
+```
+         Col 0    Col 1    Col 2    Col 3    Col 4    Col 5    Col 6    Col 7
+Row 0:   DEL      RETURN   CRSR-R   F7       F1       F3       F5       CRSR-D
+Row 1:   3        W        A        4        Z        S        E        LSHIFT
+Row 2:   5        R        D        6        C        F        T        X
+Row 3:   7        Y        G        8        B        H        U        V
+Row 4:   9        I        J        0        M        K        O        N
+Row 5:   +        P        L        -        .        :        @        ,
+Row 6:   POUND    *        ;        HOME     RSHIFT   =        ^        /
+Row 7:   1        <-       CTRL     2        SPACE    C=       Q        RUNSTOP
+```
+
+Column bitmasks: Col 0 = 0x01, Col 1 = 0x02, Col 2 = 0x04, Col 3 = 0x08, Col 4 = 0x10, Col 5 = 0x20, Col 6 = 0x40, Col 7 = 0x80
+
+---
+
+## SID Filter Cutoff Encoding
+
+The SID filter cutoff frequency is an 11-bit value (0-2047) split across two registers:
+- `$D415` (SID.flt_freq low byte): only bits 0-2 are used (3 low bits of cutoff)
+- `$D416` (SID.flt_freq high byte): all 8 bits used (8 high bits of cutoff)
+
+c64kit's `sid_filter_apply()` handles this encoding automatically. Just pass a linear 0-2047 value in `sid_filter_t.cutoff`.
+
+---
+
 ## Common Mistakes Summary
 
 1. **Sprite data not aligned** - Use `C64KIT_SPRITE_ALIGNED`
@@ -259,3 +295,5 @@ If your game loop exceeds the frame budget, it will skip frames. Use the frame c
 8. **Reading color RAM location wrong** - It's always $D800
 9. **Stack overflow** - Use `stack_guard_check()` to detect
 10. **Exceeding frame budget** - Profile with the frame counter
+11. **Keyboard ghosting joystick** - Use `input_get_joy_or_keys()` when accepting both inputs
+12. **SID filter cutoff as raw register** - Pass linear 0-2047, let `sid_filter_apply()` encode the split
