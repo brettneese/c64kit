@@ -268,32 +268,59 @@ static void build_cap_sprite(void) {
 
 static void build_enemy_sprite(void) {
     sprite_clear(g_enemy_spr);
-    /* soldering iron: handle */
-    for (uint8_t y = 2; y <= 8; ++y) {
-        sprite_plot(g_enemy_spr, 11, y);
-        sprite_plot(g_enemy_spr, 12, y);
-    }
-    /* grip */
+    /* power cord dangling from top-right */
+    sprite_plot(g_enemy_spr, 15, 0);
+    sprite_plot(g_enemy_spr, 14, 1);
+    /* handle top cap */
     for (uint8_t x = 9; x <= 14; ++x) {
-        sprite_plot(g_enemy_spr, x, 4);
-        sprite_plot(g_enemy_spr, x, 6);
+        sprite_plot(g_enemy_spr, x, 2);
     }
-    /* shaft */
-    for (uint8_t y = 9; y <= 16; ++y) {
+    /* handle body with grip bands at rows 4 and 6 */
+    for (uint8_t y = 3; y <= 7; ++y) {
+        sprite_plot(g_enemy_spr, 8, y);    /* left wall */
+        sprite_plot(g_enemy_spr, 15, y);   /* right wall */
+        if (y == 4 || y == 6) {
+            /* grip band: only edges visible (indent) */
+            sprite_plot(g_enemy_spr, 9, y);
+            sprite_plot(g_enemy_spr, 14, y);
+        } else {
+            /* solid fill */
+            for (uint8_t x = 9; x <= 14; ++x) {
+                sprite_plot(g_enemy_spr, x, y);
+            }
+        }
+    }
+    /* handle bottom cap */
+    for (uint8_t x = 9; x <= 14; ++x) {
+        sprite_plot(g_enemy_spr, x, 8);
+    }
+    /* collar / ferrule (wider than shaft to create visible step) */
+    for (uint8_t x = 9; x <= 14; ++x) {
+        sprite_plot(g_enemy_spr, x, 9);
+        sprite_plot(g_enemy_spr, x, 10);
+    }
+    /* metal shaft */
+    for (uint8_t y = 11; y <= 14; ++y) {
+        sprite_plot(g_enemy_spr, 10, y);
         sprite_plot(g_enemy_spr, 11, y);
         sprite_plot(g_enemy_spr, 12, y);
+        sprite_plot(g_enemy_spr, 13, y);
     }
-    /* tip */
+    /* taper */
+    sprite_plot(g_enemy_spr, 11, 15);
+    sprite_plot(g_enemy_spr, 12, 15);
+    sprite_plot(g_enemy_spr, 11, 16);
+    sprite_plot(g_enemy_spr, 12, 16);
+    /* pointed tip */
     sprite_plot(g_enemy_spr, 11, 17);
-    sprite_plot(g_enemy_spr, 12, 17);
-    sprite_plot(g_enemy_spr, 11, 18);
-    /* heat glow */
-    sprite_plot(g_enemy_spr, 10, 17);
-    sprite_plot(g_enemy_spr, 13, 17);
+    /* heat glow: scattered sparks */
     sprite_plot(g_enemy_spr, 10, 18);
-    sprite_plot(g_enemy_spr, 13, 18);
+    sprite_plot(g_enemy_spr, 12, 18);
+    sprite_plot(g_enemy_spr, 9, 19);
     sprite_plot(g_enemy_spr, 11, 19);
-    sprite_plot(g_enemy_spr, 12, 19);
+    sprite_plot(g_enemy_spr, 13, 19);
+    sprite_plot(g_enemy_spr, 10, 20);
+    sprite_plot(g_enemy_spr, 12, 20);
 }
 
 /* ---------- apply sprite configs ---------- */
