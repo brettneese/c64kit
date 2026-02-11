@@ -24,6 +24,18 @@
 #define CHIP_POINTS      100
 #define CAPACITOR_POINTS 500
 
+/* C64 keyboard matrix positions for WASD + Space */
+#define KEY_W_ROW     1
+#define KEY_W_MASK    0x02
+#define KEY_A_ROW     1
+#define KEY_A_MASK    0x04
+#define KEY_S_ROW     1
+#define KEY_S_MASK    0x20
+#define KEY_D_ROW     2
+#define KEY_D_MASK    0x04
+#define KEY_SPACE_ROW 7
+#define KEY_SPACE_MASK 0x10
+
 /* sprite indices */
 #define SPR_PLAYER  0
 #define SPR_ITEM    1
@@ -163,6 +175,34 @@ static bool sprites_overlap(uint16_t ax, uint8_t ay, uint16_t bx, uint8_t by) {
     uint16_t dx = (ax > bx) ? (ax - bx) : (bx - ax);
     uint8_t  dy = (ay > by) ? (ay - by) : (by - ay);
     return (dx < 18 && dy < 18);
+}
+
+/**
+ * Read WASD/space keyboard OR joystick port 2, not both.
+ * CIA1 port A is shared between joy2 and keyboard rows, so pressed
+ * keys ghost through to the joystick reading (e.g. 'W' at row 1
+ * ghosts as joy2 "down", canceling the intended "up").
+ * Fix: if any WASD/space key is down, use keyboard exclusively.
+ */
+static joy_state_t read_input(void) {
+    bool kb_w  = input_key_pressed(KEY_W_ROW, KEY_W_MASK);
+    bool kb_a  = input_key_pressed(KEY_A_ROW, KEY_A_MASK);
+    bool kb_s  = input_key_pressed(KEY_S_ROW, KEY_S_MASK);
+    bool kb_d  = input_key_pressed(KEY_D_ROW, KEY_D_MASK);
+    bool kb_sp = input_key_pressed(KEY_SPACE_ROW, KEY_SPACE_MASK);
+
+    if (kb_w || kb_a || kb_s || kb_d || kb_sp) {
+        joy_state_t joy = {0};
+        joy.up    = kb_w;
+        joy.left  = kb_a;
+        joy.down  = kb_s;
+        joy.right = kb_d;
+        joy.fire  = kb_sp;
+        joy.raw   = 0xFF;
+        return joy;
+    }
+
+    return input_get_joy(JOY_PORT2);
 }
 
 /* ---------- sprite builders ---------- */
@@ -479,15 +519,15 @@ static void title_init(void) {
     text_put_string(6, 7, "COLLECT CHIPS AND CAPS", C64_LIGHT_GREEN);
     text_put_string(6, 8, "AVOID SOLDERING IRONS!", C64_LIGHT_RED);
 
-    text_put_string(8, 11, "JOYSTICK PORT 2", C64_YELLOW);
+    text_put_string(5, 11, "WASD + SPACE  OR  JOY 2", C64_YELLOW);
 
-    text_put_string(7, 15, "PRESS FIRE TO START", C64_CYAN);
+    text_put_string(5, 15, "PRESS FIRE/SPACE TO START", C64_CYAN);
 
     text_put_string(11, 20, "BUILT WITH C64KIT", C64_DARK_GRAY);
 }
 
 static void title_update(void) {
-    joy_state_t joy = input_get_joy(JOY_PORT2);
+    joy_state_t joy = read_input();
     if (joy.fire) {
         g_state = STATE_PLAYING;
         rng_seed(game_get_frame_counter());
@@ -522,7 +562,7 @@ static void playing_init(void) {
 }
 
 static void playing_update(uint16_t frame_counter) {
-    joy_state_t joy = input_get_joy(JOY_PORT2);
+    joy_state_t joy = read_input();
 
     /* player movement */
     int16_t nx = (int16_t)g_px;
@@ -591,7 +631,7 @@ static void gameover_init(void) {
 static uint8_t g_gameover_debounce;
 
 static void gameover_update(void) {
-    joy_state_t joy = input_get_joy(JOY_PORT2);
+    joy_state_t joy = read_input();
 
     /* debounce: wait for fire release, then press */
     if (g_gameover_debounce == 0) {
@@ -640,15 +680,15 @@ static void game_init(void) {
     g_levelup_steps_rw[2].frequency = sid_voice_note_freq(NOTE_G5);
     g_levelup_steps_rw[3].frequency = sid_voice_note_freq(NOTE_C6);
 
-    /* set up SID voices */
+    /* set up SID voices (matches working audio_demo pattern) */
     sid_voice_set_master_volume(15);
 
     {
         sid_voice_t lead = {
-            .waveform = SID_WAVE_PULSE,
+            .waveform = SID_WAVE_TRIANGLE,
             .attack = SID_ATTACK_8MS,
-            .decay = SID_DECAY_114MS,
-            .sustain = 6,
+            .decay = SID_DECAY_72MS,
+            .sustain = 8,
             .release = SID_RELEASE_300MS,
             .frequency = sid_voice_note_freq(NOTE_C4),
             .pulse_width = 2048,
@@ -661,9 +701,9 @@ static void game_init(void) {
             .waveform = SID_WAVE_SAWTOOTH,
             .attack = SID_ATTACK_24MS,
             .decay = SID_DECAY_114MS,
-            .sustain = 4,
+            .sustain = 5,
             .release = SID_RELEASE_300MS,
-            .frequency = sid_voice_note_freq(NOTE_C2),
+            .frequency = sid_voice_note_freq(NOTE_C3),
             .pulse_width = 0,
         };
         sid_voice_play(1, &bass);
@@ -671,8 +711,8 @@ static void game_init(void) {
 
     {
         sid_filter_t filter = {
-            .cutoff = 0x500,
-            .resonance = 4,
+            .cutoff = 0x600,
+            .resonance = 6,
             .mode = SID_FILTER_MODE_LOW_PASS,
             .route_voice1 = true,
             .route_voice2 = true,
@@ -683,18 +723,6 @@ static void game_init(void) {
 
     sfx_init();
     sfx_set_default_voice(2);
-
-    /* dummy music player init (no SID tune loaded) */
-    {
-        music_player_config_t pcfg = {
-            .load_address = 0,
-            .init_address = 0,
-            .play_address = 0,
-            .song_count = 1,
-        };
-        music_player_init(&pcfg);
-        (void)music_player_start(0);
-    }
 
     g_melody_idx = 0;
     g_bass_idx = 0;
