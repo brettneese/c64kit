@@ -15,7 +15,7 @@
 
 #define PLAYER_SPEED     2
 #define ENEMY_BASE_SPEED 1
-#define MAX_ENEMIES      3
+#define MAX_ENEMIES      5
 #define INVULN_FRAMES    60
 #define STARTING_LIVES   3
 
@@ -30,6 +30,14 @@
 #define SPR_ENEMY0  2
 #define SPR_ENEMY1  3
 #define SPR_ENEMY2  4
+#define SPR_ENEMY3  5
+#define SPR_ENEMY4  6
+
+/* enemy types */
+#define ENEMY_TYPE_IRON    0
+#define ENEMY_TYPE_WIRE    1
+#define ENEMY_TYPE_DRONE   2
+#define ENEMY_TYPE_DREMEL  3
 
 /* game states */
 #define STATE_TITLE    0
@@ -42,6 +50,9 @@ static uint8_t g_player_spr[64] C64KIT_SPRITE_ALIGNED;
 static uint8_t g_chip_spr[64] C64KIT_SPRITE_ALIGNED;
 static uint8_t g_cap_spr[64] C64KIT_SPRITE_ALIGNED;
 static uint8_t g_enemy_spr[64] C64KIT_SPRITE_ALIGNED;
+static uint8_t g_wire_spr[64]   C64KIT_SPRITE_ALIGNED;
+static uint8_t g_drone_spr[64]  C64KIT_SPRITE_ALIGNED;
+static uint8_t g_dremel_spr[64] C64KIT_SPRITE_ALIGNED;
 
 /* ---------- game state ---------- */
 
@@ -54,6 +65,9 @@ static uint8_t  g_items_needed;
 static uint8_t  g_active_enemies;
 static uint8_t  g_invuln_timer;
 static uint8_t  g_item_type;       /* 0 = chip, 1 = capacitor */
+static bool     g_god_mode;        /* unlimited lives cheat */
+static uint8_t  g_cheat_pos;       /* progress through S-U-D-O sequence */
+static uint8_t  g_cheat_last_key;  /* last key index detected (0-3), or 0xFF for none */
 
 /* player position (sprite coords) */
 static uint16_t g_px;
@@ -68,6 +82,8 @@ static uint16_t g_ex[MAX_ENEMIES];
 static uint8_t  g_ey[MAX_ENEMIES];
 static int8_t   g_edx[MAX_ENEMIES];
 static int8_t   g_edy[MAX_ENEMIES];
+static uint8_t  g_enemy_type[MAX_ENEMIES];
+static uint8_t  g_enemy_timer[MAX_ENEMIES]; /* per-enemy frame counter for behaviors */
 
 /* ---------- music data ---------- */
 
@@ -323,6 +339,194 @@ static void build_enemy_sprite(void) {
     sprite_plot(g_enemy_spr, 12, 20);
 }
 
+static void build_wire_sprite(void) {
+    sprite_clear(g_wire_spr);
+    /* vertical cable (2px wide) */
+    for (uint8_t y = 0; y <= 5; ++y) {
+        sprite_plot(g_wire_spr, 11, y);
+        sprite_plot(g_wire_spr, 12, y);
+    }
+    /* zig-zag lightning bolt */
+    sprite_plot(g_wire_spr, 11, 6);
+    sprite_plot(g_wire_spr, 12, 6);
+    sprite_plot(g_wire_spr, 10, 7);
+    sprite_plot(g_wire_spr, 11, 7);
+    sprite_plot(g_wire_spr, 9, 8);
+    sprite_plot(g_wire_spr, 10, 8);
+    sprite_plot(g_wire_spr, 10, 9);
+    sprite_plot(g_wire_spr, 11, 9);
+    sprite_plot(g_wire_spr, 12, 9);
+    sprite_plot(g_wire_spr, 13, 10);
+    sprite_plot(g_wire_spr, 14, 10);
+    sprite_plot(g_wire_spr, 14, 11);
+    sprite_plot(g_wire_spr, 13, 11);
+    sprite_plot(g_wire_spr, 12, 12);
+    sprite_plot(g_wire_spr, 13, 12);
+    sprite_plot(g_wire_spr, 11, 13);
+    sprite_plot(g_wire_spr, 12, 13);
+    /* cable continues below bolt */
+    for (uint8_t y = 14; y <= 18; ++y) {
+        sprite_plot(g_wire_spr, 11, y);
+        sprite_plot(g_wire_spr, 12, y);
+    }
+    /* spark dots at top */
+    sprite_plot(g_wire_spr, 9, 1);
+    sprite_plot(g_wire_spr, 14, 0);
+    sprite_plot(g_wire_spr, 8, 3);
+    /* spark dots at bottom */
+    sprite_plot(g_wire_spr, 14, 17);
+    sprite_plot(g_wire_spr, 9, 19);
+    sprite_plot(g_wire_spr, 13, 20);
+    sprite_plot(g_wire_spr, 10, 20);
+}
+
+static void build_drone_sprite(void) {
+    sprite_clear(g_drone_spr);
+    /* X-shaped frame: top-left to bottom-right diagonal */
+    for (uint8_t i = 0; i <= 8; ++i) {
+        sprite_plot(g_drone_spr, (uint8_t)(4 + i), (uint8_t)(4 + i));
+    }
+    /* top-right to bottom-left diagonal */
+    for (uint8_t i = 0; i <= 8; ++i) {
+        sprite_plot(g_drone_spr, (uint8_t)(20 - i), (uint8_t)(4 + i));
+    }
+    /* center body (3x3 block) */
+    for (uint8_t y = 7; y <= 9; ++y) {
+        for (uint8_t x = 11; x <= 13; ++x) {
+            sprite_plot(g_drone_spr, x, y);
+        }
+    }
+    /* camera dot */
+    sprite_plot(g_drone_spr, 12, 10);
+    /* propeller circles at four tips */
+    /* top-left propeller */
+    sprite_plot(g_drone_spr, 3, 3); sprite_plot(g_drone_spr, 4, 2);
+    sprite_plot(g_drone_spr, 5, 2); sprite_plot(g_drone_spr, 6, 3);
+    sprite_plot(g_drone_spr, 3, 5); sprite_plot(g_drone_spr, 6, 5);
+    sprite_plot(g_drone_spr, 3, 4); sprite_plot(g_drone_spr, 6, 4);
+    /* top-right propeller */
+    sprite_plot(g_drone_spr, 18, 3); sprite_plot(g_drone_spr, 19, 2);
+    sprite_plot(g_drone_spr, 20, 2); sprite_plot(g_drone_spr, 21, 3);
+    sprite_plot(g_drone_spr, 18, 5); sprite_plot(g_drone_spr, 21, 5);
+    sprite_plot(g_drone_spr, 18, 4); sprite_plot(g_drone_spr, 21, 4);
+    /* bottom-left propeller */
+    sprite_plot(g_drone_spr, 3, 11); sprite_plot(g_drone_spr, 4, 10);
+    sprite_plot(g_drone_spr, 5, 10); sprite_plot(g_drone_spr, 6, 11);
+    sprite_plot(g_drone_spr, 3, 13); sprite_plot(g_drone_spr, 6, 13);
+    sprite_plot(g_drone_spr, 3, 12); sprite_plot(g_drone_spr, 6, 12);
+    /* bottom-right propeller */
+    sprite_plot(g_drone_spr, 18, 11); sprite_plot(g_drone_spr, 19, 10);
+    sprite_plot(g_drone_spr, 20, 10); sprite_plot(g_drone_spr, 21, 11);
+    sprite_plot(g_drone_spr, 18, 13); sprite_plot(g_drone_spr, 21, 13);
+    sprite_plot(g_drone_spr, 18, 12); sprite_plot(g_drone_spr, 21, 12);
+}
+
+static void build_dremel_sprite(void) {
+    sprite_clear(g_dremel_spr);
+    /*
+     * Circular saw blade -- thick filled ring with 12 aggressive teeth.
+     * Center ~(11,10). The entire perimeter is jagged.
+     */
+
+    /* ---- filled ring (inner radius ~4, outer radius ~8) ---- */
+    /* Draw filled circle radius 8 then cut out center later */
+    /* Row 2:  cols 7-16 */
+    for (uint8_t x = 7; x <= 16; ++x) sprite_plot(g_dremel_spr, x, 2);
+    /* Row 3:  cols 5-18 */
+    for (uint8_t x = 5; x <= 18; ++x) sprite_plot(g_dremel_spr, x, 3);
+    /* Row 4:  cols 4-19 */
+    for (uint8_t x = 4; x <= 19; ++x) sprite_plot(g_dremel_spr, x, 4);
+    /* Rows 5-6: cols 3-20 */
+    for (uint8_t y = 5; y <= 6; ++y)
+        for (uint8_t x = 3; x <= 20; ++x) sprite_plot(g_dremel_spr, x, y);
+    /* Rows 7-13: cols 3-20 */
+    for (uint8_t y = 7; y <= 13; ++y)
+        for (uint8_t x = 3; x <= 20; ++x) sprite_plot(g_dremel_spr, x, y);
+    /* Rows 14-15: cols 3-20 */
+    for (uint8_t y = 14; y <= 15; ++y)
+        for (uint8_t x = 3; x <= 20; ++x) sprite_plot(g_dremel_spr, x, y);
+    /* Row 16: cols 4-19 */
+    for (uint8_t x = 4; x <= 19; ++x) sprite_plot(g_dremel_spr, x, 16);
+    /* Row 17: cols 5-18 */
+    for (uint8_t x = 5; x <= 18; ++x) sprite_plot(g_dremel_spr, x, 17);
+    /* Row 18: cols 7-16 */
+    for (uint8_t x = 7; x <= 16; ++x) sprite_plot(g_dremel_spr, x, 18);
+
+    /* ---- 12 teeth around the perimeter ---- */
+
+    /* N tooth */
+    sprite_plot(g_dremel_spr, 10, 0); sprite_plot(g_dremel_spr, 11, 0);
+    sprite_plot(g_dremel_spr, 12, 0); sprite_plot(g_dremel_spr, 13, 0);
+    for (uint8_t x = 9; x <= 14; ++x) sprite_plot(g_dremel_spr, x, 1);
+
+    /* NNE tooth */
+    sprite_plot(g_dremel_spr, 17, 1); sprite_plot(g_dremel_spr, 18, 2);
+
+    /* NE tooth */
+    sprite_plot(g_dremel_spr, 20, 3); sprite_plot(g_dremel_spr, 21, 3);
+    sprite_plot(g_dremel_spr, 21, 4);
+
+    /* E upper tooth */
+    sprite_plot(g_dremel_spr, 21, 6); sprite_plot(g_dremel_spr, 22, 7);
+    sprite_plot(g_dremel_spr, 23, 7); sprite_plot(g_dremel_spr, 22, 8);
+
+    /* E lower tooth */
+    sprite_plot(g_dremel_spr, 22, 12); sprite_plot(g_dremel_spr, 23, 13);
+    sprite_plot(g_dremel_spr, 22, 13); sprite_plot(g_dremel_spr, 21, 14);
+
+    /* SE tooth */
+    sprite_plot(g_dremel_spr, 21, 16); sprite_plot(g_dremel_spr, 20, 17);
+    sprite_plot(g_dremel_spr, 21, 17);
+
+    /* SSE tooth */
+    sprite_plot(g_dremel_spr, 17, 19); sprite_plot(g_dremel_spr, 18, 18);
+
+    /* S tooth */
+    for (uint8_t x = 9; x <= 14; ++x) sprite_plot(g_dremel_spr, x, 19);
+    sprite_plot(g_dremel_spr, 10, 20); sprite_plot(g_dremel_spr, 11, 20);
+    sprite_plot(g_dremel_spr, 12, 20); sprite_plot(g_dremel_spr, 13, 20);
+
+    /* SSW tooth */
+    sprite_plot(g_dremel_spr, 6, 19); sprite_plot(g_dremel_spr, 5, 18);
+
+    /* SW tooth */
+    sprite_plot(g_dremel_spr, 2, 16); sprite_plot(g_dremel_spr, 3, 17);
+    sprite_plot(g_dremel_spr, 2, 17);
+
+    /* W lower tooth */
+    sprite_plot(g_dremel_spr, 1, 12); sprite_plot(g_dremel_spr, 0, 13);
+    sprite_plot(g_dremel_spr, 1, 13); sprite_plot(g_dremel_spr, 2, 14);
+
+    /* W upper tooth */
+    sprite_plot(g_dremel_spr, 2, 6);  sprite_plot(g_dremel_spr, 1, 7);
+    sprite_plot(g_dremel_spr, 0, 7);  sprite_plot(g_dremel_spr, 1, 8);
+
+    /* NW tooth */
+    sprite_plot(g_dremel_spr, 2, 3);  sprite_plot(g_dremel_spr, 3, 3);
+    sprite_plot(g_dremel_spr, 2, 4);
+
+    /* NNW tooth */
+    sprite_plot(g_dremel_spr, 6, 1);  sprite_plot(g_dremel_spr, 5, 2);
+
+    /* ---- cut out center hole (clear inner circle radius ~4) ---- */
+    /* Rows 7-13, cols 8-15 (inner disc) */
+    for (uint8_t y = 7; y <= 13; ++y)
+        for (uint8_t x = 8; x <= 15; ++x) g_dremel_spr[(uint16_t)y * 3u + (uint16_t)(x >> 3)] &= (uint8_t)~(1u << (7u - (x & 7u)));
+    /* Rows 6,14: cols 9-14 */
+    for (uint8_t x = 9; x <= 14; ++x) {
+        g_dremel_spr[(uint16_t)6 * 3u + (uint16_t)(x >> 3)] &= (uint8_t)~(1u << (7u - (x & 7u)));
+        g_dremel_spr[(uint16_t)14 * 3u + (uint16_t)(x >> 3)] &= (uint8_t)~(1u << (7u - (x & 7u)));
+    }
+    /* Rows 5,15: cols 10-13 */
+    for (uint8_t x = 10; x <= 13; ++x) {
+        g_dremel_spr[(uint16_t)5 * 3u + (uint16_t)(x >> 3)] &= (uint8_t)~(1u << (7u - (x & 7u)));
+        g_dremel_spr[(uint16_t)15 * 3u + (uint16_t)(x >> 3)] &= (uint8_t)~(1u << (7u - (x & 7u)));
+    }
+
+    /* ---- axle dot in center ---- */
+    sprite_plot(g_dremel_spr, 11, 10); sprite_plot(g_dremel_spr, 12, 10);
+}
+
 /* ---------- apply sprite configs ---------- */
 
 static void apply_sprite(uint8_t idx, uint8_t *data, uint16_t x, uint8_t y,
@@ -344,6 +548,21 @@ static void apply_sprite(uint8_t idx, uint8_t *data, uint16_t x, uint8_t y,
 }
 
 /* ---------- game logic ---------- */
+
+static void configure_enemy_sprite(uint8_t i) {
+    uint8_t type = g_enemy_type[i];
+    uint8_t *data;
+    c64_color_t color;
+    switch (type) {
+    case ENEMY_TYPE_WIRE:   data = g_wire_spr;   color = C64_YELLOW; break;
+    case ENEMY_TYPE_DRONE:  data = g_drone_spr;  color = C64_CYAN;   break;
+    case ENEMY_TYPE_DREMEL: data = g_dremel_spr; color = C64_ORANGE; break;
+    default:                data = g_enemy_spr;  color = C64_RED;    break;
+    }
+    uint8_t idx = (uint8_t)(SPR_ENEMY0 + i);
+    sprite_set_color(idx, color);
+    (void)sprite_set_data_address(idx, (uint16_t)(uintptr_t)data, 0x0400);
+}
 
 static void spawn_item(void) {
     /* random position within play area */
@@ -379,7 +598,7 @@ static void collect_item(void) {
 
 static void player_hit(void) {
     if (g_invuln_timer > 0) return;
-    --g_lives;
+    if (!g_god_mode) --g_lives;
     g_invuln_timer = INVULN_FRAMES;
     (void)sfx_trigger(&g_hit_sfx);
 }
@@ -393,9 +612,29 @@ static void advance_level(void) {
     g_active_enemies = g_level;
     if (g_active_enemies > MAX_ENEMIES) g_active_enemies = MAX_ENEMIES;
 
-    /* enable/disable enemy sprites */
+    /* assign enemy types based on level:
+     * L1: iron
+     * L2: iron, wire
+     * L3: iron, wire, drone
+     * L4: iron, wire, drone, dremel
+     * L5+: iron, wire, drone, dremel, iron
+     */
+    static const uint8_t type_table[MAX_ENEMIES] = {
+        ENEMY_TYPE_IRON, ENEMY_TYPE_WIRE, ENEMY_TYPE_DRONE,
+        ENEMY_TYPE_DREMEL, ENEMY_TYPE_IRON
+    };
     for (uint8_t i = 0; i < MAX_ENEMIES; ++i) {
-        sprite_enable((uint8_t)(SPR_ENEMY0 + i), i < g_active_enemies);
+        g_enemy_type[i] = type_table[i];
+        g_enemy_timer[i] = 0;
+    }
+
+    /* enable/disable and configure enemy sprites */
+    for (uint8_t i = 0; i < MAX_ENEMIES; ++i) {
+        bool active = i < g_active_enemies;
+        sprite_enable((uint8_t)(SPR_ENEMY0 + i), active);
+        if (active) {
+            configure_enemy_sprite(i);
+        }
     }
 
     (void)sfx_trigger(&g_levelup_sfx);
@@ -419,6 +658,8 @@ static void reset_game(void) {
         g_ey[i] = (uint8_t)(PLAY_TOP + 20u + rng_next8() % 120u);
         g_edx[i] = (rng_next8() & 1) ? (int8_t)ENEMY_BASE_SPEED : (int8_t)-ENEMY_BASE_SPEED;
         g_edy[i] = (rng_next8() & 1) ? (int8_t)ENEMY_BASE_SPEED : (int8_t)-ENEMY_BASE_SPEED;
+        g_enemy_type[i] = ENEMY_TYPE_IRON;
+        g_enemy_timer[i] = 0;
     }
 
     advance_level();
@@ -426,32 +667,77 @@ static void reset_game(void) {
 
 /* ---------- enemy update ---------- */
 
+static void clamp_enemy(uint8_t i, int16_t nx, int16_t ny) {
+    if (nx < (int16_t)PLAY_LEFT) {
+        nx = (int16_t)PLAY_LEFT;
+        g_edx[i] = (int8_t)-g_edx[i];
+    } else if (nx > (int16_t)(PLAY_RIGHT - 24u)) {
+        nx = (int16_t)(PLAY_RIGHT - 24u);
+        g_edx[i] = (int8_t)-g_edx[i];
+    }
+    if (ny < (int16_t)PLAY_TOP) {
+        ny = (int16_t)PLAY_TOP;
+        g_edy[i] = (int8_t)-g_edy[i];
+    } else if (ny > (int16_t)(PLAY_BOTTOM - 21u)) {
+        ny = (int16_t)(PLAY_BOTTOM - 21u);
+        g_edy[i] = (int8_t)-g_edy[i];
+    }
+    g_ex[i] = (uint16_t)nx;
+    g_ey[i] = (uint8_t)ny;
+}
+
 static void update_enemies(void) {
-    uint8_t speed = ENEMY_BASE_SPEED;
-    if (g_level >= 3) speed = 2;
+    uint8_t base_speed = ENEMY_BASE_SPEED;
+    if (g_level >= 3) base_speed = 2;
 
     for (uint8_t i = 0; i < g_active_enemies; ++i) {
-        int16_t nx = (int16_t)g_ex[i] + g_edx[i] * (int8_t)speed;
-        int16_t ny = (int16_t)g_ey[i] + g_edy[i] * (int8_t)speed;
+        uint8_t type = g_enemy_type[i];
+        int16_t nx, ny;
 
-        if (nx < (int16_t)PLAY_LEFT) {
-            nx = (int16_t)PLAY_LEFT;
-            g_edx[i] = (int8_t)-g_edx[i];
-        } else if (nx > (int16_t)(PLAY_RIGHT - 24u)) {
-            nx = (int16_t)(PLAY_RIGHT - 24u);
-            g_edx[i] = (int8_t)-g_edx[i];
+        switch (type) {
+        case ENEMY_TYPE_WIRE:
+            /* erratic: random direction changes every 30-60 frames */
+            ++g_enemy_timer[i];
+            if (g_enemy_timer[i] > (uint8_t)(30u + (rng_next8() & 31u))) {
+                g_enemy_timer[i] = 0;
+                g_edx[i] = (rng_next8() & 1) ? (int8_t)base_speed : (int8_t)-base_speed;
+                g_edy[i] = (rng_next8() & 1) ? (int8_t)base_speed : (int8_t)-base_speed;
+            }
+            nx = (int16_t)g_ex[i] + g_edx[i];
+            ny = (int16_t)g_ey[i] + g_edy[i];
+            break;
+
+        case ENEMY_TYPE_DRONE: {
+            /* pursuit: drift toward player position */
+            int16_t dx = (int16_t)g_px - (int16_t)g_ex[i];
+            int16_t dy = (int16_t)g_py - (int16_t)g_ey[i];
+            if (dx > 0)      g_edx[i] = 1;
+            else if (dx < 0) g_edx[i] = -1;
+            else              g_edx[i] = 0;
+            if (dy > 0)      g_edy[i] = 1;
+            else if (dy < 0) g_edy[i] = -1;
+            else              g_edy[i] = 0;
+            nx = (int16_t)g_ex[i] + g_edx[i];
+            ny = (int16_t)g_ey[i] + g_edy[i];
+            break;
         }
 
-        if (ny < (int16_t)PLAY_TOP) {
-            ny = (int16_t)PLAY_TOP;
-            g_edy[i] = (int8_t)-g_edy[i];
-        } else if (ny > (int16_t)(PLAY_BOTTOM - 21u)) {
-            ny = (int16_t)(PLAY_BOTTOM - 21u);
-            g_edy[i] = (int8_t)-g_edy[i];
+        case ENEMY_TYPE_DREMEL: {
+            /* fast linear bounce: 1.5x base speed (at least 2) */
+            uint8_t fast = (uint8_t)(base_speed + (base_speed >> 1));
+            if (fast < 2) fast = 2;
+            nx = (int16_t)g_ex[i] + g_edx[i] * (int8_t)fast;
+            ny = (int16_t)g_ey[i] + g_edy[i] * (int8_t)fast;
+            break;
         }
 
-        g_ex[i] = (uint16_t)nx;
-        g_ey[i] = (uint8_t)ny;
+        default: /* ENEMY_TYPE_IRON: linear bounce */
+            nx = (int16_t)g_ex[i] + g_edx[i] * (int8_t)base_speed;
+            ny = (int16_t)g_ey[i] + g_edy[i] * (int8_t)base_speed;
+            break;
+        }
+
+        clamp_enemy(i, nx, ny);
         sprite_set_position((uint8_t)(SPR_ENEMY0 + i), g_ex[i], g_ey[i]);
     }
 }
@@ -484,8 +770,13 @@ static void draw_hud(void) {
     text_put_string(16, 0, "LVL:", C64_LIGHT_GRAY);
     text_put_uint8(20, 0, g_level, C64_WHITE);
 
-    text_put_string(28, 0, "LIVES:", C64_LIGHT_GRAY);
-    text_put_uint8(34, 0, g_lives, C64_WHITE);
+    if (g_god_mode) {
+        text_put_string(30, 0, "ROOT:", C64_GREEN);
+        text_put_string(35, 0, "YES", C64_GREEN);
+    } else {
+        text_put_string(28, 0, "LIVES:", C64_LIGHT_GRAY);
+        text_put_uint8(34, 0, g_lives, C64_WHITE);
+    }
 
     /* row 1: separator */
     for (uint8_t x = 0; x < 40; ++x) {
@@ -505,7 +796,7 @@ static void draw_playfield(void) {
 
 static void title_init(void) {
     /* disable all sprites */
-    for (uint8_t i = 0; i < 5; ++i) {
+    for (uint8_t i = 0; i < 7; ++i) {
         sprite_enable(i, false);
     }
 
@@ -515,16 +806,48 @@ static void title_init(void) {
 
     text_put_string(8, 4, "HACKERSPACE HERO", C64_WHITE);
     text_put_string(6, 7, "COLLECT CHIPS AND CAPS", C64_LIGHT_GREEN);
-    text_put_string(6, 8, "AVOID SOLDERING IRONS!", C64_LIGHT_RED);
+    text_put_string(4, 9, "AVOID IRONS, WIRES, DRONES", C64_LIGHT_RED);
+    text_put_string(8, 10, "AND SAW BLADES!", C64_LIGHT_RED);
 
-    text_put_string(5, 11, "WASD + SPACE  OR  JOY 2", C64_YELLOW);
+    text_put_string(5, 13, "WASD + SPACE  OR  JOY 2", C64_YELLOW);
 
-    text_put_string(5, 15, "PRESS FIRE/SPACE TO START", C64_CYAN);
+    text_put_string(5, 17, "PRESS FIRE/SPACE TO START", C64_CYAN);
 
-    text_put_string(11, 20, "BUILT WITH C64KIT", C64_DARK_GRAY);
+    text_put_string(11, 22, "BUILT WITH C64KIT", C64_DARK_GRAY);
 }
 
 static void title_update(void) {
+    /* S-U-D-O cheat code detection */
+    static const uint8_t cheat_rows[4]  = { KEY_S_ROW, KEY_U_ROW, KEY_D_ROW, KEY_O_ROW };
+    static const uint8_t cheat_masks[4] = { KEY_S_MASK, KEY_U_MASK, KEY_D_MASK, KEY_O_MASK };
+
+    if (!g_god_mode) {
+        /* detect which cheat key is currently pressed (if any) */
+        uint8_t cur_key = 0xFF;
+        for (uint8_t k = 0; k < 4; ++k) {
+            if (input_key_pressed(cheat_rows[k], cheat_masks[k])) {
+                cur_key = k;
+                break;
+            }
+        }
+
+        /* advance on key-down edge of the expected next key */
+        if (cur_key != 0xFF && cur_key != g_cheat_last_key) {
+            /* fresh key press */
+            if (cur_key == g_cheat_pos) {
+                ++g_cheat_pos;
+                if (g_cheat_pos >= 4) {
+                    g_god_mode = true;
+                    vic_set_border_color(C64_GREEN);
+                    text_put_string(7, 20, "# ROOT ACCESS GRANTED #", C64_GREEN);
+                }
+            } else {
+                g_cheat_pos = 0;
+            }
+        }
+        g_cheat_last_key = cur_key;
+    }
+
     joy_state_t joy = read_input();
     if (joy.fire) {
         g_state = STATE_PLAYING;
@@ -547,13 +870,14 @@ static void playing_init(void) {
     /* configure item sprite (will be set properly by spawn_item) */
     apply_sprite(SPR_ITEM, g_chip_spr, g_ix, g_iy, C64_YELLOW, true);
 
-    /* configure enemy sprites */
-    static const c64_color_t enemy_colors[MAX_ENEMIES] = {
-        C64_RED, C64_ORANGE, C64_LIGHT_RED
-    };
+    /* configure enemy sprites per type */
     for (uint8_t i = 0; i < MAX_ENEMIES; ++i) {
+        bool active = i < g_active_enemies;
         apply_sprite((uint8_t)(SPR_ENEMY0 + i), g_enemy_spr,
-                     g_ex[i], g_ey[i], enemy_colors[i], i < g_active_enemies);
+                     g_ex[i], g_ey[i], C64_RED, active);
+        if (active) {
+            configure_enemy_sprite(i);
+        }
     }
 
     draw_playfield();
@@ -607,7 +931,7 @@ static void playing_update(uint16_t frame_counter) {
 
 static void gameover_init(void) {
     /* disable all sprites */
-    for (uint8_t i = 0; i < 5; ++i) {
+    for (uint8_t i = 0; i < 7; ++i) {
         sprite_enable(i, false);
     }
 
@@ -668,6 +992,9 @@ static void game_init(void) {
     build_chip_sprite();
     build_cap_sprite();
     build_enemy_sprite();
+    build_wire_sprite();
+    build_drone_sprite();
+    build_dremel_sprite();
 
     /* init level-up SFX data (arpeggio: C5 E5 G5 C6) */
     for (uint8_t i = 0; i < 4; ++i) {
@@ -729,6 +1056,9 @@ static void game_init(void) {
     /* start at title */
     g_state = STATE_TITLE;
     g_gameover_debounce = 0;
+    g_god_mode = false;
+    g_cheat_pos = 0;
+    g_cheat_last_key = 0xFF;
     title_init();
 }
 
@@ -757,7 +1087,7 @@ int main(void) {
         .video_mode = VIDEO_MODE_TEXT,
         .raster_line = 251,
         .frame_rate = FRAME_RATE_PAL_50HZ,
-        .sprite_count = 5,
+        .sprite_count = 7,
         .use_sound = true,
         .music_tick = music_tick,
     };
