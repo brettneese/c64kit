@@ -95,6 +95,10 @@
 #define KEY_X_MASK      0x80u
 #define KEY_C_ROW       2
 #define KEY_C_MASK      0x10u
+#define KEY_U_ROW       3
+#define KEY_U_MASK      0x40u
+#define KEY_O_ROW       4
+#define KEY_O_MASK      0x40u
 #define KEY_RUNSTOP_ROW  7
 #define KEY_RUNSTOP_MASK 0x80u
 
